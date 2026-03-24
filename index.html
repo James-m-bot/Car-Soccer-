@@ -1,0 +1,212 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>2D Rocket League Lite</title>
+<style>
+  body { margin: 0; background: #0b132b; color: white; text-align: center; }
+  canvas { background: #1c2541; display: block; margin: auto; border: 2px solid white; }
+</style>
+</head>
+<body>
+
+<h3>W/S Move • A/D Rotate • SPACE Jump/Boost</h3>
+<h3>Arrows + Enter for Player 2</h3>
+
+<canvas id="game" width="800" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let keys = {};
+document.addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+let gameMode = "single";
+let difficulty = 1;
+
+class Car {
+  constructor(x, y, controls) {
+    this.x = x;
+    this.y = y;
+    this.angle = 0;
+    this.speed = 0;
+
+    this.z = 0;          // height
+    this.vz = 0;         // vertical velocity
+    this.onGround = true;
+    this.canDouble = true;
+
+    this.controls = controls;
+  }
+
+  update() {
+    // Movement
+    if (keys[this.controls.forward]) this.speed += 0.2;
+    if (keys[this.controls.back]) this.speed -= 0.2;
+
+    if (keys[this.controls.left]) this.angle -= 0.05;
+    if (keys[this.controls.right]) this.angle += 0.05;
+
+    // Jump
+    if (keys[this.controls.jump]) {
+      if (this.onGround) {
+        this.vz = 6;
+        this.onGround = false;
+      } else if (this.canDouble) {
+        this.vz = 5;
+        this.canDouble = false;
+      }
+    }
+
+    // Boost (works in air)
+    if (keys[this.controls.jump]) {
+      this.speed += 0.3;
+    }
+
+    // Physics
+    this.speed *= 0.98;
+    this.x += Math.cos(this.angle) * this.speed;
+    this.y += Math.sin(this.angle) * this.speed;
+
+    // Gravity
+    this.vz -= 0.3;
+    this.z += this.vz;
+
+    if (this.z <= 0) {
+      this.z = 0;
+      this.vz = 0;
+      this.onGround = true;
+      this.canDouble = true;
+    }
+
+    // Bounds
+    this.x = Math.max(20, Math.min(canvas.width - 20, this.x));
+    this.y = Math.max(20, Math.min(canvas.height - 20, this.y));
+  }
+
+  draw() {
+    ctx.save();
+    ctx.translate(this.x, this.y - this.z);
+    ctx.rotate(this.angle);
+    ctx.font = "30px serif";
+    ctx.fillText("🚗", -15, 10);
+    ctx.restore();
+  }
+}
+
+class Ball {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.x = canvas.width/2;
+    this.y = canvas.height/2;
+    this.vx = (Math.random()-0.5)*6;
+    this.vy = (Math.random()-0.5)*6;
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+
+    this.vx *= 0.99;
+    this.vy *= 0.99;
+
+    if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
+  }
+
+  draw() {
+    ctx.font = "30px serif";
+    ctx.fillText("⚽", this.x-15, this.y+10);
+  }
+}
+
+let player1 = new Car(100, 250, {
+  forward: "w", back: "s", left: "a", right: "d", jump: " "
+});
+
+let player2 = new Car(700, 250, {
+  forward: "arrowup", back: "arrowdown",
+  left: "arrowleft", right: "arrowright",
+  jump: "enter"
+});
+
+let ball = new Ball();
+let score1 = 0, score2 = 0;
+
+function aiControl() {
+  let dx = ball.x - player2.x;
+  let dy = ball.y - player2.y;
+  let target = Math.atan2(dy, dx);
+  player2.angle += (target - player2.angle) * 0.05;
+  player2.speed += 0.2 + difficulty * 0.05;
+
+  // occasional jump
+  if (Math.random() < 0.01) player2.vz = 6;
+}
+
+function collide(car, ball) {
+  let dx = ball.x - car.x;
+  let dy = ball.y - car.y;
+  let dist = Math.sqrt(dx*dx + dy*dy);
+
+  if (dist < 30) {
+    ball.vx = dx * 0.3;
+    ball.vy = dy * 0.3;
+  }
+}
+
+function goalCheck() {
+  if (ball.x < 10) {
+    score2++;
+    difficulty += 0.5;
+    ball.reset();
+  }
+  if (ball.x > canvas.width - 10) {
+    score1++;
+    difficulty += 0.5;
+    ball.reset();
+  }
+}
+
+function drawField() {
+  ctx.strokeStyle = "white";
+  ctx.beginPath();
+  ctx.moveTo(canvas.width/2, 0);
+  ctx.lineTo(canvas.width/2, canvas.height);
+  ctx.stroke();
+
+  ctx.font = "20px Arial";
+  ctx.fillText(score1 + " : " + score2, canvas.width/2 - 20, 20);
+}
+
+function loop() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  drawField();
+
+  player1.update();
+  if (gameMode === "single") aiControl();
+  else player2.update();
+
+  ball.update();
+
+  collide(player1, ball);
+  collide(player2, ball);
+
+  goalCheck();
+
+  player1.draw();
+  player2.draw();
+  ball.draw();
+
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
